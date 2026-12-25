@@ -1,0 +1,508 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\newcommand{\ph}[1]{\par\smallskip\noindent\fbox{\parbox{0.93\columnwidth}{\footnotesize\textbf{[PLACEHOLDER]} #1}}\smallskip\par}
+\makeatletter
+\newcommand{\linebreakand}{%
+  \end{@IEEEauthorhalign}
+  \hfill\mbox{}\par
+  \mbox{}\hfill\begin{@IEEEauthorhalign}
+}
+\makeatother
+\begin{document}
+
+\title{BizWise: A Hyper-Local Feasibility and Loan-Planning Advisor for Rural Micro-Entrepreneurs}
+
+\author{\IEEEauthorblockN{Manav Joshi}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engg.} \\
+\textit{Pimpri Chinchwad University}\\
+Pune, India \\
+PRN: SOE24201010212 \\
+manav.joshi24@pcu.edu.in}
+\and
+\IEEEauthorblockN{Eeshan Palrecha}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engg.} \\
+\textit{Pimpri Chinchwad University}\\
+Pune, India \\
+PRN: SOE24201010357 \\
+eeshan.palrecha24@pcu.edu.in}
+\and
+\IEEEauthorblockN{Saanvi Parate}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engg.} \\
+\textit{Pimpri Chinchwad University}\\
+Pune, India \\
+PRN: SOE24201010362 \\
+saanvi.parate24@pcu.edu.in}
+\linebreakand
+\IEEEauthorblockN{Prof. Nirmala Mahesh Thorwe}
+\IEEEauthorblockA{\textit{Guide} \\
+\textit{Dept. of Computer Science and Engg.} \\
+\textit{Pimpri Chinchwad University}\\
+Pune, India}
+}
+
+\maketitle
+
+\begin{abstract}
+Under NSFDC schemes, a first-time Scheduled Caste entrepreneur in rural India can borrow up to 90\% of the cost of a small business. Getting the loan is rarely the hard part. The harder question, whether the business will earn enough in that particular village, is usually not checked in any structured way before the application is filed. We think two avoidable causes of default follow from this: people enter trades that are already crowded, and they borrow more than the business needs. We present BizWise, an advisory tool in Hindi, Marathi and English with two modules. The first turns business records from several sources, approved by a survey officer, into a supply ratio and a 0--100 viability score whose parts are shown to the user. The second picks the applicable scheme, sizes the loan to the stated project cost, and works out the quarterly instalment, the moratorium and the repayment cover. Numbers come only from these rule-based engines; any language model is limited to rewording them, and each figure is tagged with how reliable its data are. We built a working prototype with four user roles. On sample village data it rates a dairy at 40/100 because about 146 units are supportable and 261 already exist, and it points to less crowded trades. A field pilot in one Pune block is still to be done, so the results here show how the method works, not how well it predicts.
+\end{abstract}
+
+\begin{IEEEkeywords}
+rural micro-enterprise, feasibility analysis, competitor density, loan structuring, geospatial analytics, multilingual advisory, grounded generation
+\end{IEEEkeywords}
+
+\section{Introduction}
+\subsection{Background and Problem Statement}
+For many first-generation entrepreneurs in rural India, a small business is the main way to earn a living, and the government runs credit schemes for exactly this purpose. One of them is the National Scheduled Castes Finance and Development Corporation (NSFDC), which lends through State Channelising Agencies (SCAs) and other channelising agencies (CAs). Its Micro Credit Finance scheme covers units that cost at most Rs.~1.40 lakh. The borrower can get 90\% of the cost, but never more than Rs.~1.25 lakh, and pays 6.5\% interest; repayment is quarterly and must finish within three years, a period that includes three months of moratorium \cite{nsfdc,mosje}. Bigger projects go to the corporation's term-loan schemes.
+
+So a cheap loan is within reach. What the borrower usually does not know, before applying, is whether the business will actually make money in that village. Take a woman with Rs.~1~lakh saved who wants to start a dairy. Suppose the households around her can keep roughly 146 dairies going, and 261 are already there. Her unit will be fighting the others for the same milk buyers, and good loan terms will not fix that. The tools available today do not show her this. Government credit portals tell her which scheme she qualifies for. Map apps show nearby shops but say nothing about whether the area can absorb one more. General chatbots will answer confidently, but their figures cannot be checked, which is risky when someone is about to take on debt \cite{ji2023}.
+
+Two practical problems make this harder. Local data are patchy. OpenStreetMap, FSSAI licence records and Udyam registrations all miss many small village shops \cite{haklay2008}, so any count of competitors is uncertain and needs to be checked by someone who knows the area. Language matters too. Many borrowers cannot read English loan documents, so the advice has to be in Hindi or Marathi, and it should not ask for a bank account or Aadhaar details just to get started.
+
+\subsection{Research Gap}
+Pieces of a solution already exist in the literature. Trade-area models estimate how far buyers will travel \cite{huff1964}. Density-based clustering finds where competitors bunch together \cite{ester1996}. Record linkage and embedding search can recognise one shop listed under three names \cite{fellegi1969,reimers2019,johnson2019}. Machine translation now handles Indian languages \cite{gala2023}, and retrieval grounding cuts down on invented facts in generated text \cite{lewis2020,ji2023}. As far as we could find, nobody has put these together into one tool that a borrower uses before applying, one that ties a village-level viability check to a loan plan built on actual scheme rules and lets a person approve the local data. BizWise is our attempt at that.
+
+\subsection{Proposed Approach}
+BizWise is meant to be used before the loan application, at a Common Service Centre (CSC) or an SCA office; the sanction process itself stays as it is. The user gives a village or a point on the map, how much they have saved, and what business they have in mind, in Hindi, Marathi or English. They get back two things. One is a feasibility report: the market within 5--10~km, how many competitors there are and where, which trades look underserved, seasonal risks, local prices, and a 0--100 score with the reasons behind it. The other is a loan plan with the scheme, loan amount, instalment, moratorium and repayment cover, which they can carry to the SCA. We kept one rule throughout: language and arithmetic are separate. Every number is computed by fixed rules, the finance engine never calls a language model, and generated text may only repeat numbers that were already computed. Each figure is marked \emph{Official}, \emph{Verified} or \emph{Estimated}, and no record reaches a user until a survey officer has approved it.
+
+\subsection{Contributions}
+This paper makes three contributions:
+\begin{itemize}
+\item \textbf{Explainable local viability score.} A supply-ratio formulation that relates existing same-trade units in a 5--10~km catchment to the units local households can support, combined with proximity, affordability and repayment terms into a transparent 0--100 score whose four components are shown to the user (Section~III).
+\item \textbf{Cap-aware loan right-sizing.} A rule-based finance engine, driven by administrator-editable scheme configuration, that selects the scheme, recomputes the project size the user actually needs, and reports instalment, moratorium and repayment cover, quantifying the interest avoided by not over-borrowing (Section~III).
+\item \textbf{Trust-labelled, human-in-the-loop architecture and prototype.} A data-fusion and approval workflow for sparse rural data with Official/Verified/Estimated labels, grounded language output, and a working four-role, three-language prototype with a documented field-validation protocol (Sections~III--IV).
+\end{itemize}
+
+\subsection{Paper Organization}
+Section~II covers related work and Section~III the method. Section~IV sets out the prototype, data, evaluation plan and results on sample data. Section~V discusses trade-offs and limitations, and Section~VI concludes.
+
+\section{Related Work}
+We drew on five areas of prior work. For each, we say what it gives us and where it stops short for rural micro-lending.
+
+\subsection{Trade-Area and Competitive-Location Analysis}
+Location theory has long asked why competitors cluster and how far customers will go. Hotelling showed how the positions of rival sellers along a line decide their market shares \cite{hotelling1929}. Central place theory ties the spacing of trades to the population each one needs to survive \cite{christaller1966}. Huff's model gives the chance that a customer uses a store, rising with the store's appeal and falling with distance \cite{huff1964}; this is the reason we work with a radius around the site and not with administrative boundaries. Commercial site-selection software builds on these ideas using foot-traffic and spending data \cite{esri}. It is aimed at retail chains, is priced for them, and has no loan or scheme logic. More basically, it needs per-store sales and customer flows, and for a village those numbers simply do not exist.
+
+\subsection{Density-Based Spatial Analysis}
+DBSCAN groups closely packed points into clusters and marks isolated points as noise, and the number of clusters does not have to be fixed in advance \cite{ester1996}. Schubert et al.\ later explained how to choose its parameters and when it breaks down \cite{schubert2017}. It fits the way shops crowd around a market village. The catch is that it assumes the point set is fairly complete. If half the small shops are missing, density comes out too low, so in our setting getting the records right matters more than which clustering method we pick.
+
+\subsection{Record Linkage, Open Geodata and Coverage}
+The same shop can show up in OpenStreetMap, the food-licence list and the enterprise register, each time with a slightly different name. Fellegi and Sunter gave the classic probabilistic treatment, with agreement weights per field and a middle band of pairs sent for manual review \cite{fellegi1969}; Christen's book covers current practice \cite{christen2012}. Sentence embeddings \cite{reimers2019} combined with fast similarity search \cite{johnson2019} can map free-text shop names onto trade categories. Coverage is the other half of the story. Volunteered map data vary in quality \cite{haklay2010}. Road networks are now mostly mapped worldwide \cite{barrington2017}, but rural points of interest lag well behind \cite{haklay2008}. Capture--recapture methods can estimate how many units all the lists together still miss \cite{chao1987}. In short, the tools for merging sources and measuring gaps exist, but they do not say what to do once you find the gaps are large. Our answer is a field survey, officer approval, and an honest ``Estimated'' label wherever the data are weak.
+
+\subsection{Rural Credit and Decision Support}
+Studies of microcredit give mixed results. Randomised trials have found small or uneven effects on business outcomes \cite{banerjee2015}. Credit-scoring work usually looks at the borrower, for instance scoring applicants to decide who gets a loan \cite{karlan2011}. Portals such as JanSamarth help people find and apply for credit-linked schemes \cite{jansamarth}. None of these looks at the \emph{place}: whether this business can earn enough where it is going to run, and whether the loan matches what the business needs and not just the most the scheme will lend. That is the question BizWise is built around.
+
+\subsection{Language Technology and Grounded Generation}
+Machine translation now covers all 22 scheduled Indian languages \cite{gala2023}, and Bhashini offers public language services \cite{bhashini}. Open-weight models can be run on our own servers \cite{dubey2024}. The known problem is that language models write fluent text that can be wrong \cite{ji2023}; retrieval helps but does not remove the problem \cite{lewis2020}. For a first-time borrower, one wrong number in a loan plan could do real harm. So we do not depend on retrieval alone. Numbers come from the rule-based engines, and generated text is checked against them (Section~III-G).
+
+\subsection{Positioning}
+Putting this together: location tools need rich data and have no finance side; record-linkage and map research stops before the decision; credit tools ignore location; and language models give no guarantee on numbers. BizWise brings a local viability check that copes with patchy data, a loan planner that follows the scheme rules, and a restricted language layer into a single tool used before applying, with a person approving the local data.
+
+\section{System Model and Methodology}
+\subsection{Problem Formulation and Notation}
+A request is a tuple $q=(x,R,t,m,K,\pi)$: site $x=(\phi,\lambda)$, catchment radius $R\in[5,10]$~km, trade $t$, user savings $m$, intended project cost $K$ (optional) and expected monthly profit $\pi$. The system holds a set of villages $V$ with households $h_v$, a set of approved business records $B$ with trade $t_b$, location $x_b$, source and verification flag, and a trade table giving households per unit $h_u(t)$, minimum and typical setup cost $k_m(t),k_t(t)$ and typical running cost. The output is a viability score $S\in[0,100]$ with component scores, and a loan plan $\mathcal{L}=(\text{scheme},L,\text{EMI},\text{DSCR})$.
+
+\subsection{System Architecture}
+Fig.~\ref{fig:arch} shows the overall design. At launch, users reach BizWise through an operator at a CSC or SCA (assisted mode) or through a progressive web app; WhatsApp and voice are planned for later phases. An API gateway handles login (OAuth2/JWT) and keeps an audit log. An NLP service pulls out the intent and key details, such as the village, the amount and the business, and translates between Hindi, Marathi and English. The feasibility module and the finance module run as separate services on a PostgreSQL/PostGIS and pgvector data layer, and the advisory layer only ever sees their outputs. Table~\ref{tab:status} lists which parts the current prototype has and which are still planned.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+ box/.style={draw, rounded corners=1.5pt, align=center, inner sep=2pt, minimum height=7mm},
+ wide/.style={box, fill=blue!8, text width=7.6cm},
+ half/.style={box, text width=3.6cm},
+ arr/.style={-{Stealth[length=1.6mm]}, thick}]
+\node[wide] (in) at (0,0) {User (Hindi / Marathi / English): village, savings, idea};
+\node[wide] (api) at (0,-1.0) {API gateway + NLP: authentication, audit log, intent and slot extraction};
+\node[half, fill=orange!18] (m1) at (-2.0,-2.3) {\textbf{Module 1: Feasibility}\\catchment, supply ratio, score};
+\node[half, fill=green!15] (m2) at (2.0,-2.3) {\textbf{Module 2: Finance}\\scheme router, EMI, DSCR};
+\node[half, fill=blue!8] (fus) at (-2.0,-3.6) {Data fusion + officer approval\\(Official / Verified / Estimated)};
+\node[half, fill=blue!8] (cfg) at (2.0,-3.6) {Scheme configuration\\(rates, caps, tenures)};
+\node[wide] (adv) at (0,-4.9) {Grounded advisory layer: text from computed values only, numeral check};
+\node[wide] (out) at (0,-5.9) {Output: local-language report, WhatsApp share, SCA project report};
+\draw[arr] (in)--(api);
+\draw[arr] (-2.0,-1.0-0.35)--(m1.north);
+\draw[arr] (2.0,-1.0-0.35)--(m2.north);
+\draw[arr] (fus)--(m1);
+\draw[arr] (cfg)--(m2);
+\draw[arr] (fus.south)--(-2.0,-4.9+0.35);
+\draw[arr] (cfg.south)--(2.0,-4.9+0.35);
+\draw[arr] (adv)--(out);
+\end{tikzpicture}
+\caption{BizWise architecture. Orange: Module~1; green: Module~2; blue: shared components. The finance engine never calls the language model.}
+\label{fig:arch}
+\end{figure}
+
+\begin{table}[t]
+\caption{Implementation status of main components.}
+\label{tab:status}
+\centering\small
+\begin{tabular}{p{2.6cm}p{2.3cm}p{2.5cm}}
+\toprule
+Component & Prototype & Planned\\
+\midrule
+Supply ratio, score & Implemented & Calibration on field data\\
+Scheme router, EMI, DSCR & Implemented & Load full scheme table\\
+Officer approval, roles & Implemented (demo) & Server-side auth\\
+Record linkage & Manual entry & Fellegi--Sunter, SBERT\\
+Clustering, Huff reach & Not yet & DBSCAN, Huff\\
+Grounded LLM, speech & Not yet & Phases 2--3\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Data Fusion and Trust Labelling}
+Business records come from OpenStreetMap, FSSAI licences, Udyam registrations and a field survey. For two candidate records $i,j$ we declare a probable duplicate when the great-circle distance satisfies $d_{ij}\le100$~m and the trades agree, and refine with name similarity $s_{ij}=\cos(\mathbf{e}_i,\mathbf{e}_j)$ of sentence embeddings $\mathbf{e}$ \cite{reimers2019}. Following Fellegi and Sunter \cite{fellegi1969}, the pair receives a match weight
+\begin{equation}
+W_{ij}=\sum_{k}\begin{cases}\log\dfrac{m_k}{u_k} & \text{field }k\text{ agrees}\\[4pt] \log\dfrac{1-m_k}{1-u_k} & \text{otherwise}\end{cases}
+\end{equation}
+where $m_k$ and $u_k$ are the agreement probabilities for true matches and non-matches. Pairs above an upper threshold are merged, those below a lower threshold are kept apart, and those between are sent to the survey officer. Every record carries a label: \emph{Official} (government statistics, scheme rules), \emph{Verified} (officer-approved field or registry data) or \emph{Estimated} (thin or user-entered). Only approved, non-closed records enter analysis. In the prototype, this step is performed manually through data-entry and an approval queue (Fig.~\ref{fig:flow}). A data-entry operator enters records one at a time, placing each by GPS or by tapping the map, or uploads a full CSV file; while typing, the form warns if a same-trade record already lies within 100~m. The survey officer may edit any field or drag the map pin before approving, may reject with a remark, and may later correct or mark closed a record already in use. Problems reported by entrepreneurs reach the help desk, which forwards data errors to the officer. The analysis view is therefore
+\begin{equation}
+B=\big(B_0\cup B_{\text{appr}}\big)\setminus B_{\text{closed}},
+\end{equation}
+where $B_0$ is the base file, $B_{\text{appr}}$ the approved single and batch entries and $B_{\text{closed}}$ the records marked closed. Nothing entered by an operator reaches an entrepreneur before approval.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+ n/.style={draw, rounded corners=1.5pt, align=center, inner sep=2pt, text width=1.6cm, minimum height=8mm},
+ arr/.style={-{Stealth[length=1.6mm]}, thick}]
+\node[n, fill=blue!8] (de) at (0,0) {Data-entry operator\\record / CSV};
+\node[n, fill=orange!18] (q) at (2.33,0) {Approval queue\\100~m duplicate check};
+\node[n, fill=green!15] (db) at (4.67,0) {Analysis view $B$\\(Verified)};
+\node[n, fill=blue!8] (u) at (7.0,0) {Entrepreneur\\report + loan plan};
+\node[n, fill=gray!12] (hd) at (4.67,-1.4) {Help desk\\tickets};
+\node[n, fill=orange!18] (of) at (2.33,-1.4) {Survey officer\\fix / close record};
+\draw[arr] (de)--(q);
+\draw[arr] (q)--(db);
+\draw[arr] (db)--(u);
+\draw[arr] (u.south) |- node[pos=0.75,above,font=\tiny]{report problem}(hd.east);
+\draw[arr] (hd)--(of);
+\draw[arr] (of.north east)--(db.south west);
+\draw[arr] (q.south west) -- ++(0,-0.25) -| node[pos=0.25,below,font=\tiny]{reject + remark}(de.south);
+\end{tikzpicture}
+\caption{Human-in-the-loop data workflow implemented in the prototype's four roles. Only officer-approved records enter the analysis view; reported data problems return to the officer through the help desk.}
+\label{fig:flow}
+\end{figure}
+
+\subsection{Catchment and Supply Model}
+Distances use the haversine formula
+\begin{equation}
+d(a,b)=2\rho\arcsin\sqrt{\sin^2\!\tfrac{\Delta\phi}{2}+\cos\phi_a\cos\phi_b\sin^2\!\tfrac{\Delta\lambda}{2}},
+\end{equation}
+with Earth radius $\rho=6371$~km. The catchment households are $H_R=\sum_{v:\,d(x,x_v)\le R}h_v$, the number of supportable units is $H_R/h_u(t)$, and with $n=|\{b\in B:t_b=t,\,d(x,x_b)\le R\}|$ the supply ratio is
+\begin{equation}
+r=\frac{n}{H_R/h_u(t)}.
+\end{equation}
+A trade is \emph{underserved} for $r<0.7$, \emph{balanced} for $0.7\le r\le1.2$ and \emph{saturated} otherwise. The norm $h_u(t)$ is estimated from the field survey as households divided by the number of units in villages judged balanced. A planned refinement replaces the count $n$ by a distance-decayed sum $n_w=\sum_j d_j^{-\beta}$, in the spirit of Huff \cite{huff1964}, with $\beta$ fitted to survey data.
+
+\subsection{Viability Score}
+The score is the sum of four capped components, $S=P_d+P_p+P_b+P_r$:
+\begin{align}
+P_d&=\operatorname{clip}\big(40(1.6-r),\,0,\,40\big),\\
+P_p&=\max(0,\,20-4c_1),\\
+P_b&=\begin{cases}25 & a\ge k_t\\ 12+13\,\dfrac{a-k_m}{k_t-k_m} & k_m\le a<k_t\\ 0 & a<k_m,\end{cases}\\
+P_r&=\begin{cases}15 & \mathrm{DSCR}\ge1.5\\ 8 & 1.2\le\mathrm{DSCR}<1.5\\ 0 & \text{otherwise,}\end{cases}
+\end{align}
+where $c_1$ is the number of same-trade units within 1~km and $a$ the largest project cost the user's savings can support. Scores $\ge70$ are labelled viable, 50--69 ``proceed with care'' and $<50$ ``high risk''. The weights $(40,20,25,15)$ are expert-set design choices, not fitted parameters; Section~V discusses their calibration. The four components are displayed with the score so that a user or SCA officer can see why a trade rates as it does. Algorithm~\ref{alg:score} summarizes the computation.
+
+\begin{algorithm}[t]
+\caption{Feasibility score for request $q$}
+\label{alg:score}
+\begin{algorithmic}[1]
+\STATE $H_R\leftarrow\sum h_v$ over villages within $R$ of $x$
+\STATE $n\leftarrow$ count of approved same-trade records within $R$; $c_1\leftarrow$ count within 1~km
+\STATE $r\leftarrow n\,h_u(t)/H_R$
+\STATE $\mathcal{L}\leftarrow\textsc{LoanPlan}(m,K,t)$; $\mathrm{DSCR}\leftarrow3\pi/\mathrm{EMI}$
+\STATE compute $P_d,P_p,P_b,P_r$ and $S=\sum P$
+\RETURN $S$, components, status of $r$, nearest competitors
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Finance Engine}
+All scheme parameters (margin $\mu$, ceiling, and for each scheme the cost limit, loan cap $L_{\max}$, rate $i$, tenure $Y$ years and moratorium $m_q$ quarters) are read from an editable configuration. For project cost $K$, the scheme is Micro Credit Finance if $K\le1.40$~lakh and a term-loan band otherwise. The loan and own contribution are
+\begin{equation}
+L=\min\big((1-\mu)K,\;L_{\max}\big),\qquad C=K-L,\qquad \mu=0.10.
+\end{equation}
+Savings $m$ bound the project at $K_{\max}=\min(m/\mu,K_{\text{ceil}})$; if the 90\% share would exceed the micro cap, the cost is set to $m+L_{\max}$. If the user states a needed cost $K$ with $C\le m$, the plan uses $K$ (right-sizing); if $C>m$ it is rejected with the shortfall. With quarterly rate $q=i/4$, $n_q=4Y-m_q$ instalments and post-moratorium balance $B$ ($B=L$ if moratorium interest is paid quarterly, $B=L(1+q)^{m_q}$ if capitalised),
+\begin{equation}
+\mathrm{EMI}=\frac{Bq}{1-(1+q)^{-n_q}},\qquad \mathrm{DSCR}=\frac{3\pi}{\mathrm{EMI}}.
+\end{equation}
+DSCR is measured before household drawings. The interest avoided by right-sizing is $\Delta I=I(L_{\max\text{-plan}})-I(L^{*})$, where $I$ is total repayment minus principal. Working capital is three months of running cost. Algorithm~\ref{alg:loan} gives the procedure.
+
+\begin{algorithm}[t]
+\caption{\textsc{LoanPlan}$(m,K,t)$}
+\label{alg:loan}
+\begin{algorithmic}[1]
+\STATE $K_{\max}\leftarrow\min(m/\mu,K_{\text{ceil}})$; derive max plan $P_{\max}$
+\IF{$K$ given}
+  \STATE $P\leftarrow\textsc{Structure}(K)$
+  \IF{$P.C>m$}\RETURN reject (shortfall $P.C-m$)\ENDIF
+\ELSE\STATE $P\leftarrow P_{\max}$\ENDIF
+\STATE schedule $\leftarrow$ moratorium rows, then $n_q$ equal-instalment rows
+\RETURN $P$, EMI, $I$, $\Delta I=I(P_{\max})-I(P)$, notes
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Grounded Advisory Layer}
+Let $\mathcal{V}$ be the set of values produced by the two engines for a request. The advisory model receives $\mathcal{V}$ and the trade's stored strengths, weaknesses, channels and seasonal threats, and writes a narrative $T$ in the user's language. We require every numeral in $T$ to be traceable:
+\begin{equation}
+\forall\,z\in\mathrm{Num}(T):\; z\in\mathcal{V},
+\end{equation}
+where numerals are compared after unit and script normalisation. A response that violates this check is discarded and replaced by the template text. This is a verification step on the output, not a property of the model, and it covers numbers only; qualitative claims remain the model's responsibility and are limited to the supplied attributes. In the current prototype the narrative is rule-based; the language-model layer is planned.
+
+\subsection{Complexity and Deployment}
+With a spatial index, a catchment query costs $O(\log|B|+k)$ for $k$ records inside the radius; without an index, as in the prototype, it is a linear scan $O(|B|+|V|)$, adequate for a block-level data set. The finance engine is $O(n_q)$ per request. Offline use is supported by caching the village's records on the device.
+
+\section{Experimental Setup and Evaluation}
+Here we describe the prototype, the data and planned survey, the baselines and the metrics. We do not have field results yet, and those slots are marked as placeholders. Everything reported in Sections~IV-E to IV-G is computed on sample data and is meant to show how the method behaves.
+
+\subsection{Prototype Implementation and Software Setup}
+The prototype is a browser application written in JavaScript, with Leaflet and OpenStreetMap tiles for mapping, PapaParse for CSV handling, and a single module holding the distance, supply-ratio, scoring, scheme-router and instalment functions. It has four roles (entrepreneur, survey officer, help desk, data-entry operator) and English, Hindi and Marathi interfaces. Data are held in five CSV files (villages, businesses, trade table, prices, threats); accounts and approvals use browser storage and are for demonstration only. Scheme parameters are one editable configuration: Micro Credit Finance for cost up to Rs.~1.40 lakh (loan cap Rs.~1.25 lakh, 6.5\%, 3 years, 3-month moratorium) \cite{nsfdc,mosje}, and a term-loan band (8\%, 7 years, 6-month moratorium in the prototype configuration). The current data set has 14 sample villages, 622 sample business records and 8 trades under a ``Sample Block'' label; it is not field data. Table~\ref{tab:src} shows the composition of the business records by source and verification flag. The share of verified records (431 of 622, 69.3\%) is the quantity the trust labels expose to the user; in the pilot, the same breakdown will be reported from real survey and registry data.
+
+\begin{table}[t]
+\caption{Business records in the placeholder data set by source.}
+\label{tab:src}
+\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Source & Records & Verified & Verified (\%)\\
+\midrule
+Field survey & 233 & 233 & 100.0\\
+OpenStreetMap & 179 & 90 & 50.3\\
+FSSAI licences & 131 & 70 & 53.4\\
+Udyam registrations & 79 & 38 & 48.1\\
+\midrule
+Total & 622 & 431 & 69.3\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In the dairy example, the 261 competitors inside 5~km come from four sources: 96 from the field survey (all verified), 81 from OpenStreetMap (40 verified), 55 from FSSAI (31 verified) and 29 from Udyam (16 verified). The report therefore tells the user that 183 of the 261, or 70.1\%, are verified, instead of presenting 261 as a firm count.
+
+\subsection{Data Sources and Field Survey Protocol}
+The pilot will cover one block in Pune district and a small set of trades. Village codes will come from the Local Government Directory and household counts from the 2011 Census village directory. Business records will come from OpenStreetMap, FSSAI and Udyam, plus a door-to-door survey with GPS. An officer approves every survey record, and duplicates within 100~m are merged. The same survey gives us the households-per-unit figure $h_u(t)$ for each trade and local price ranges. A second block where BizWise is not used will serve as the comparison for outcomes.
+\ph{Table: pilot block, number of villages, households, survey records per source, and survey dates.}
+
+\subsection{Baselines and Ablations}
+We define four baselines for the planned evaluation.
+\begin{itemize}
+\item \textbf{B1: raw competitor count.} Number of same-trade units within $R$, without normalising by households.
+\item \textbf{B2: supply ratio only.} The ratio $r$ of Eq.~(3) without proximity, affordability or repayment terms.
+\item \textbf{B3: maximum-size loan.} The plan at $K_{\max}$ instead of the right-sized cost, to measure interest avoided.
+\item \textbf{B4: unapproved data.} Score computed from raw OpenStreetMap records only, without survey records or officer approval.
+\end{itemize}
+Ablations of the full score remove one component at a time ($P_d$, $P_p$, $P_b$, $P_r$) to measure each term's effect on ranking.
+
+\subsection{Evaluation Metrics}
+\textbf{Data quality.} Let $\mathcal{S}$ be survey-verified units and $\mathcal{B}$ the fused database. Coverage and precision are
+\begin{equation}
+\kappa=\frac{|\mathcal{B}\cap\mathcal{S}|}{|\mathcal{S}|},\qquad \varrho=\frac{|\mathcal{B}\cap\mathcal{S}|}{|\mathcal{B}|},
+\end{equation}
+with duplicate rate and category accuracy measured on a sample checked by officers. Capture--recapture estimates \cite{chao1987} serve as a cross-check of $\kappa$.
+
+\textbf{Score validity.} For funded units with outcome $y_i=1$ if in default at 24 months, we report the area under the ROC curve of $-S$ as a predictor of default,
+\begin{equation}
+\mathrm{AUC}=\Pr\big(S_i<S_j\,\big|\,y_i=1,\,y_j=0\big),
+\end{equation}
+and Spearman rank correlation between $S$ and realized monthly profit. Because the number of funded units in one block will be small, we report confidence intervals (for example Wilson intervals for default rates) and do not claim significance without them.
+
+\textbf{Loan planning.} Interest avoided $\Delta I$, instalment and DSCR against realized repayments, and the share of loans going to non-saturated trades.
+
+\textbf{User and process outcomes.} The share of applicants who know what their quarterly instalment will be before they apply, and the time an SCA officer spends reviewing a file, compared between the pilot block and the comparison block.
+\ph{Table: metric definitions with target values agreed with the SCA and the guide.}
+
+\subsection{Illustrative Results on Placeholder Data}
+Table~\ref{tab:trades} gives the prototype's output for all eight trades at one sample village. Take the dairy first, with Rs.~1~lakh saved, a setup cost of Rs.~1.2~lakh and a profit of Rs.~7{,}000 a month (the last two entered by the user). There are 6{,}586 households within 5~km, enough for about 146 dairies. There are already 261, so $r=1.78$, and 20 of them are within 1~km. That gives $P_d=P_p=0$, $P_b=25$, $P_r=15$ and a score of 40, which the tool labels high risk. On the finance side, the engine picks Micro Credit Finance: a loan of Rs.~1.08~lakh, a quarterly instalment of Rs.~10{,}801, Rs.~12{,}568 in total interest and a DSCR of 1.94. Had she borrowed the most her savings allow, for a Rs.~10~lakh project at 8\%, the extra interest would be about Rs.~2.86~lakh. We checked the instalment by hand ($q=0.01625$, $n_q=11$) and it matches. Fig.~\ref{fig:ui} shows the screen for this case.
+
+\begin{table}[t]
+\caption{Prototype output at one sample village, 5~km, savings Rs.~1~lakh (placeholder data).}
+\label{tab:trades}
+\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+Trade & Units & Expected & $r$ & $S$ & DSCR\\
+\midrule
+Dairy & 261 & 146.4 & 1.78 & 40 & 1.94\\
+Kirana & 37 & 59.9 & 0.62 & 79 & 2.52\\
+Tailoring & 9 & 29.9 & 0.30 & 92 & 3.33\\
+Tea stall & 26 & 43.9 & 0.59 & 84 & 4.44\\
+Poultry & 3 & 22.0 & 0.14 & 96 & 3.45\\
+Flour mill & 2 & 16.5 & 0.12 & 100 & 3.22\\
+Mobile repair & 0 & 13.2 & 0.00 & 100 & 3.89\\
+Medical shop & 0 & 9.4 & 0.00 & 100 & 2.46\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/ui_report.png}
+\caption{Entrepreneur screen of the prototype (placeholder data): catchment, same-trade competitors and score 40/100. Base-map tiles were not loaded in the capture.}
+\label{fig:ui}
+\end{figure}
+
+The engine rates only the dairy below 50 and points to underserved trades. Scores of 100 on zero existing units show why survey coverage must be confirmed before a low count is trusted; this is the motivation for metric $\kappa$.
+
+Fig.~\ref{fig:scores} breaks each score into its four parts. With Rs.~1~lakh in savings, the budget and repayment parts are full or close to full for every trade, so the order is set almost entirely by demand ($P_d$) and nearby competition ($P_p$). Kirana is a good example. Its supply ratio is low ($r=0.62$), but seven stores sit within 1~km, so it loses all 20 proximity points. Tea stalls lose 16 of 20 for the same reason. This breakdown is what the user and the SCA officer actually see next to the score.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_scores.pdf}
+\caption{Score components for eight trades at Village~A (5~km, savings Rs.~1~lakh, placeholder data). Dotted lines mark the 50 and 70 thresholds; $r$ is the supply ratio.}
+\label{fig:scores}
+\end{figure}
+
+\subsection{Loan Plan and Right-Sizing Analysis}
+Table~\ref{tab:sched} is the dairy repayment schedule from the finance engine. In the first quarter, the moratorium, she pays only interest (Rs.~1{,}755). After that come eleven equal instalments of Rs.~10{,}801. She repays Rs.~1{,}20{,}568 in all, of which Rs.~12{,}568 is interest. If she chooses to add the moratorium interest to the loan instead of paying it, the instalment goes up to Rs.~10{,}977 and total interest to Rs.~12{,}743, a difference of Rs.~176. The prototype lets her pick either option and shows both figures. The loan-plan screen is in Fig.~\ref{fig:loanui}.
+
+\begin{table}[t]
+\caption{Quarterly schedule for the dairy plan: loan Rs.~1.08 lakh, 6.5\%, 3 years incl. 3-month moratorium, interest paid during moratorium (Rs.).}
+\label{tab:sched}
+\centering\footnotesize
+\begin{tabular}{rrrrr}
+\toprule
+Qtr & Opening & Interest & Principal & Payment\\
+\midrule
+1 & 1{,}08{,}000 & 1{,}755 & 0 & 1{,}755\\
+2 & 1{,}08{,}000 & 1{,}755 & 9{,}046 & 10{,}801\\
+3 & 98{,}954 & 1{,}608 & 9{,}193 & 10{,}801\\
+4 & 89{,}761 & 1{,}459 & 9{,}343 & 10{,}801\\
+5 & 80{,}418 & 1{,}307 & 9{,}494 & 10{,}801\\
+6 & 70{,}924 & 1{,}153 & 9{,}649 & 10{,}801\\
+7 & 61{,}275 & 996 & 9{,}805 & 10{,}801\\
+8 & 51{,}470 & 836 & 9{,}965 & 10{,}801\\
+9 & 41{,}505 & 674 & 10{,}127 & 10{,}801\\
+10 & 31{,}378 & 510 & 10{,}291 & 10{,}801\\
+11 & 21{,}087 & 343 & 10{,}458 & 10{,}801\\
+12 & 10{,}628 & 173 & 10{,}628 & 10{,}801\\
+\midrule
+Total & & 12{,}568 & 1{,}08{,}000 & 1{,}20{,}568\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/ui_loan.png}
+\caption{Loan-plan screen for the dairy example: scheme, loan, contribution, instalment, total interest, interest avoided by right-sizing, savings retained and repayment cover.}
+\label{fig:loanui}
+\end{figure}
+
+Fig.~\ref{fig:interest} shows total interest against project cost, for a borrower who pays the 10\% margin out of savings. Two things stand out. The first is the size of the gap between the dairy plan at its real cost (Rs.~12{,}568 interest) and the largest plan her savings would allow (a Rs.~10~lakh project with a Rs.~9~lakh loan and about Rs.~2.99~lakh interest). That difference, Rs.~2.86~lakh, is the figure the tool reports as interest avoided. The second is a jump at Rs.~1.40~lakh, where the scheme changes. A Rs.~1.40~lakh project borrows the capped Rs.~1.25~lakh and pays Rs.~14{,}546 in interest. Add Rs.~1{,}000 to the cost and the project moves to the term-loan band; with the prototype's placeholder term settings, the longer tenure pushes interest to Rs.~42{,}154. This points to a feature we have not built yet: warning users near the boundary how much a small cut in project cost would save. How big the jump really is depends on the term-loan terms, which we still need to load from the current NSFDC table before the pilot.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_interest.pdf}
+\caption{Total interest versus project cost (interest paid during moratorium). Term-band parameters are the prototype's placeholder configuration.}
+\label{fig:interest}
+\end{figure}
+
+\subsection{Sensitivity Analysis}
+\textbf{Catchment radius.} Table~\ref{tab:radius} changes $R$ for the dairy at Village~A. Households and competitors rise together as the circle widens, so $r$ stays between 1.78 and 1.87 and the result is the same each time. The dairy does not look crowded merely because we chose 5~km.
+
+\begin{table}[t]
+\caption{Effect of catchment radius on the dairy result at Village~A.}
+\label{tab:radius}
+\centering\small
+\begin{tabular}{rrrrrr}
+\toprule
+$R$ (km) & $H_R$ & Units $n$ & Expected & $r$ & $S$\\
+\midrule
+2 & 913 & 38 & 20.3 & 1.87 & 40\\
+5 & 6{,}586 & 261 & 146.4 & 1.78 & 40\\
+8 & 10{,}282 & 413 & 228.5 & 1.81 & 40\\
+10 & 11{,}515 & 469 & 255.9 & 1.83 & 40\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Site.} We repeated the dairy analysis at all 14 sample village centres. The supply ratio ranged from 1.64 to 2.36, there were between 14 and 90 dairies within 1~km, and every site scored 40. When we ran all eight trades at every village, the top trade was always a flour mill, tailoring or mobile repair. The sample data were generated with heavy dairy clusters, so this only shows that the engine behaves consistently. It tells us nothing yet about real villages.
+
+\textbf{Profit estimate.} Keeping everything else the same, we lowered the dairy's expected monthly profit step by step. DSCR fell from 1.94 at Rs.~7{,}000 to 1.67, 1.39, 1.11 and 0.83 at Rs.~6{,}000, 5{,}000, 4{,}000 and 3{,}000. The repayment part of the score dropped from 15 to 8 at Rs.~5{,}000 and to zero below that, taking the total from 40 to 33 and then to 25. Since the user types in this profit figure, this is the part of the score most open to over-optimism. We plan to add the break-even profit, the level at which DSCR reaches 1.2, to the report.
+
+\textbf{Savings.} With only Rs.~10{,}000 saved, the 10\% margin on the Rs.~1.2~lakh dairy (Rs.~12{,}000) cannot be met. The engine reports a Rs.~2{,}000 shortfall and $P_b$ drops to 20.7. From Rs.~20{,}000 upward, neither the plan nor the score changes, which is why the budget part looks full in Fig.~\ref{fig:scores}.
+\ph{Figure: score versus 24-month default (ROC curve) for B1--B4 and the full score, from the pilot block.}
+\ph{Table: ablation results (AUC with 95\% interval) and interest avoided $\Delta I$ across funded units.}
+
+\section{Discussion and Limitations}
+\subsection{Design Trade-offs}
+\textbf{Transparency versus predictive power.} A simple additive score with its parts on show is easy for an SCA officer to read and to argue with. It cannot pick up interactions between factors the way a trained model could. We still chose it, for two reasons: the user and the officer need reasons they can act on, and there are no outcome data yet to train anything on.
+
+\textbf{Automation versus human approval.} Having an officer approve each record slows data entry down. In return, an unchecked record cannot push a sound business into ``high risk'' and put the applicant off. The Estimated and Verified labels let the tool work with incomplete data without passing guesses off as facts.
+
+\textbf{Right-sizing versus project needs.} A smaller loan means less interest, but a unit without enough equipment or stock can fail too. So the plan uses the cost the user enters, within the scheme caps, and the interest saving is shown for comparison. It is not advice to borrow less than the business needs.
+
+\subsection{Edge Cases}
+Some cases need care. For a village near the edge of the block, part of the catchment falls outside the surveyed area, so both $H_R$ and $n$ are too low and $r$ can mislead. In a very small village, a single existing unit can make $r$ look large. Dairy, poultry and tailoring earn unevenly through the year, and one DSCR figure hides that; the report lists the risky months separately for this reason. A trade with no recorded competitors may just be a trade nobody has surveyed, as the zero-competitor rows in Table~\ref{tab:trades} show. Businesses that shut down need to be removed quickly, which is why officers can mark a record as closed.
+
+\subsection{Limitations}
+\begin{itemize}
+\item All reported outputs use placeholder data; predictive validity is untested.
+\item Score weights $(40,20,25,15)$ and thresholds are expert-set, and the household-per-unit norms are survey-derived assumptions, not estimated statistics.
+\item DSCR uses user-entered profit, which first-time entrepreneurs may overestimate; it ignores household drawings.
+\item Public sources miss many small village shops, so most competitor data must come from our own survey, which takes time and money to repeat.
+\item Scheme rules (income ceilings, new schemes) change; the configuration must be updated and every plan is marked indicative.
+\item The prototype does not implement record linkage, clustering, the Huff refinement or the language-model layer (Table~\ref{tab:status}), and its authentication is not secure.
+\item Demand is represented by households only; incomes, migration and market-day traffic are not modelled.
+\end{itemize}
+
+\subsection{Real-World Applicability}
+BizWise is meant for the step before applying, at a CSC or SCA office, where an operator can sit with the applicant and go through it. It sits alongside portals such as JanSamarth \cite{jansamarth}, not in place of them. The SCA gets a project report in a fixed format whose data have already been checked, and the officer still decides on sanction. Since village codes are standard across India, moving to another block is mostly a matter of loading its data files; a new state would also need its own survey and scheme table. We have not yet costed telephony, the WhatsApp API or hosting, and will do so in the first project phase.
+
+\subsection{Ethics and Data Protection}
+The tool asks only for the village, savings, the trade and an estimate of profit. It never asks for Aadhaar or bank details. Use is with consent and in line with the Digital Personal Data Protection Act, 2023 \cite{dpdp}, and anything shared for district planning is anonymised and aggregated. A low score can put someone off a business, so the report explains every score and says how reliable its data are; the user can change the inputs, and the SCA officer makes the final call. The score uses only business and location data, never caste, gender or other personal details. Once outcome data exist, its error rates should be checked village by village.
+
+\section{Conclusion and Future Work}
+\subsection{Conclusion}
+BizWise links a village-level viability check with a loan planner that follows NSFDC scheme rules, for people borrowing for the first time. The supply-ratio score targets one avoidable cause of default, entering a crowded trade; right-sizing the loan targets another, borrowing too much. The approval workflow and trust labels deal with patchy local data, and the restricted language layer keeps any generated advice tied to the computed numbers. Our prototype runs the scoring and finance logic end to end, and its worked example checks out by hand. Whether the score actually predicts which businesses survive is still an open question that only field data can answer.
+
+\subsection{Future Work}
+\begin{itemize}
+\item Complete the pilot survey, measure coverage and precision, and calibrate weights and household-per-unit norms against 12- and 24-month outcomes.
+\item Implement record linkage, DBSCAN clustering and the Huff-based distance weighting, and compare them with the baselines.
+\item Replace the browser-only storage with a server back end and real authentication, and add the grounded language layer with the numeral check.
+\item Extend access to WhatsApp and voice, and extend the rule base to other schemes.
+\item Explore market-entry signals for incoming competitors as a separate module.
+\end{itemize}
+
+\section*{Acknowledgment}
+The authors thank their guide, the Technical Seminar coordinator and the Department of Computer Science and Engineering, School of Engineering and Technology, Pimpri Chinchwad University, and the Smart India Hackathon 2026 team (Catalysts\_11) for support. \textbf{[TO FILL: funding, if any.]}
+
+\begin{thebibliography}{00}
+\bibitem{nsfdc} NSFDC, ``Micro Credit Finance and Term Loan schemes,'' Ministry of Social Justice and Empowerment, Govt. of India. [Online]. Available: https://nsfdc.nic.in
+\bibitem{mosje} Ministry of Social Justice and Empowerment, ``Micro Credit Finance (NSFDC) scheme details.'' [Online]. Available: https://devmosje.negd.in/?p=2971
+\bibitem{ji2023} Z. Ji \textit{et al.}, ``Survey of hallucination in natural language generation,'' \textit{ACM Comput. Surv.}, vol. 55, no. 12, art. 248, 2023.
+\bibitem{haklay2008} M. Haklay and P. Weber, ``OpenStreetMap: User-generated street maps,'' \textit{IEEE Pervasive Comput.}, vol. 7, no. 4, pp. 12--18, 2008.
+\bibitem{huff1964} D. L. Huff, ``Defining and estimating a trading area,'' \textit{J. Marketing}, vol. 28, no. 3, pp. 34--38, 1964.
+\bibitem{ester1996} M. Ester, H.-P. Kriegel, J. Sander, and X. Xu, ``A density-based algorithm for discovering clusters in large spatial databases with noise,'' in \textit{Proc. KDD}, 1996, pp. 226--231.
+\bibitem{fellegi1969} I. P. Fellegi and A. B. Sunter, ``A theory for record linkage,'' \textit{J. Amer. Statist. Assoc.}, vol. 64, no. 328, pp. 1183--1210, 1969.
+\bibitem{reimers2019} N. Reimers and I. Gurevych, ``Sentence-BERT: Sentence embeddings using Siamese BERT-networks,'' in \textit{Proc. EMNLP-IJCNLP}, 2019, pp. 3982--3992.
+\bibitem{johnson2019} J. Johnson, M. Douze, and H. J{\'e}gou, ``Billion-scale similarity search with GPUs,'' \textit{IEEE Trans. Big Data}, vol. 7, no. 3, pp. 535--547, 2021.
+\bibitem{gala2023} J. Gala \textit{et al.}, ``IndicTrans2: Towards high-quality and accessible machine translation models for all 22 scheduled Indian languages,'' \textit{Trans. Mach. Learn. Res.}, 2023.
+\bibitem{lewis2020} P. Lewis \textit{et al.}, ``Retrieval-augmented generation for knowledge-intensive NLP tasks,'' in \textit{Proc. NeurIPS}, vol. 33, 2020.
+\bibitem{hotelling1929} H. Hotelling, ``Stability in competition,'' \textit{Economic J.}, vol. 39, no. 153, pp. 41--57, 1929.
+\bibitem{christaller1966} [n: W. Christaller, \textit{Central Places in Southern Germany} (trans. C. W. Baskin), Prentice-Hall, 1966].
+\bibitem{esri} [n: Esri, ArcGIS Business Analyst documentation, https://www.esri.com].
+\bibitem{schubert2017} E. Schubert, J. Sander, M. Ester, H. P. Kriegel, and X. Xu, ``DBSCAN revisited, revisited: Why and how you should (still) use DBSCAN,'' \textit{ACM Trans. Database Syst.}, vol. 42, no. 3, art. 19, 2017.
+\bibitem{christen2012} P. Christen, \textit{Data Matching: Concepts and Techniques for Record Linkage, Entity Resolution, and Duplicate Detection}. Springer, 2012.
+\bibitem{haklay2010} M. Haklay, ``How good is volunteered geographical information? A comparative study of OpenStreetMap and Ordnance Survey datasets,'' \textit{Environ. Plan. B}, vol. 37, no. 4, pp. 682--703, 2010.
+\bibitem{barrington2017} S. Barrington-Leigh and A. Millard-Ball, ``The world's user-generated road map is more than 80\% complete,'' \textit{PLoS ONE}, vol. 12, no. 8, e0180698, 2017.
+\bibitem{chao1987} A. Chao, ``Estimating the population size for capture-recapture data with unequal catchability,'' \textit{Biometrics}, vol. 43, no. 4, pp. 783--791, 1987.
+\bibitem{banerjee2015} A. Banerjee, E. Duflo, R. Glennerster, and C. Kinnan, ``The miracle of microfinance? Evidence from a randomized evaluation,'' \textit{Amer. Econ. J.: Appl. Econ.}, vol. 7, no. 1, pp. 22--53, 2015.
+\bibitem{karlan2011} D. Karlan and J. Zinman, ``Microcredit in theory and practice: Using randomized credit scoring for impact evaluation,'' \textit{Science}, vol. 332, no. 6035, pp. 1278--1284, 2011.
+\bibitem{jansamarth} [n: Government of India, JanSamarth portal for credit-linked government schemes, https://www.jansamarth.in].
+\bibitem{bhashini} Digital India Bhashini Division, ``Bhashini: National Language Translation Mission.'' [Online]. Available: https://bhashini.gov.in
+\bibitem{dubey2024} A. Dubey \textit{et al.}, ``The Llama 3 herd of models,'' arXiv:2407.21783, 2024.
+\bibitem{dpdp} Government of India, ``The Digital Personal Data Protection Act, 2023.''
+\end{thebibliography}
+
+\end{document}
